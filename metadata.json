@@ -1,0 +1,6 @@
+{
+  "name": "OnionPulse",
+  "description": "Браузер на основе Tor с автоматическим переключением мостов каждые 10 секунд при плохом соединении.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

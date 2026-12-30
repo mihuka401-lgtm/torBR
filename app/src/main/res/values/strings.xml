@@ -1,0 +1,69 @@
+<resources>
+    <string name="app_name">OnionPulse</string>
+
+    <!-- Navigation -->
+    <string name="nav_browser">Браузер</string>
+    <string name="nav_bridges">Мосты</string>
+    <string name="nav_logs">Журнал</string>
+    <string name="nav_settings">Настройки</string>
+
+    <!-- Browser -->
+    <string name="url_hint">Адрес или поиск DuckDuckGo</string>
+    <string name="tor_connected">Tor подключён</string>
+    <string name="tor_connecting">Подключение к Tor…</string>
+    <string name="tor_disconnected">Tor отключён</string>
+    <string name="tor_error">Ошибка Tor</string>
+    <string name="new_identity">Новая личность</string>
+    <string name="new_tab">Новая вкладка</string>
+    <string name="tabs_title">Открытые вкладки</string>
+    <string name="bookmark_add">В закладки</string>
+    <string name="bookmark_remove">Удалить закладку</string>
+    <string name="tor_guard_title">Защита от утечек активна</string>
+    <string name="tor_guard_subtitle">Трафик браузера заблокирован до готовности моста и сети Tor.</string>
+    <string name="connect_now">Подключить Tor</string>
+    <string name="switch_bridge_now">Сменить мост</string>
+    <string name="load_anyway">Открыть без прокси</string>
+
+    <!-- Bridges -->
+    <string name="watchdog_title">Автоконтроль мостов</string>
+    <string name="watchdog_active">Проверка каждые %1$d с</string>
+    <string name="watchdog_paused">Автоконтроль на паузе</string>
+    <string name="check_now">Проверить</string>
+    <string name="next_bridge">Следующий</string>
+    <string name="add_bridge">Добавить мост</string>
+    <string name="get_bridges_official">Получить мосты (BridgeDB)</string>
+    <string name="filter_all">Все</string>
+    <string name="filter_healthy">Исправные</string>
+    <string name="filter_slow">Медленные</string>
+    <string name="filter_failed">Ошибки</string>
+    <string name="filter_custom">Мои</string>
+
+    <!-- Logs -->
+    <string name="logs_title">Журнал подключений</string>
+    <string name="clear_logs">Очистить</string>
+    <string name="empty_logs_title">Журнал пока пуст</string>
+    <string name="empty_logs_hint">Каждые 10 секунд watchdog будет записывать результаты проверок и переключения мостов.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Настройки</string>
+    <string name="section_watchdog">Сторожевой таймер (Watchdog)</string>
+    <string name="section_tor">Движок Tor и прокси</string>
+    <string name="section_privacy">Приватность и безопасность</string>
+    <string name="section_about">О работе мостов</string>
+    <string name="clear_browser_data">Очистить данные браузера</string>
+    <string name="clear_data_done">Куки, кэш и хранилище очищены</string>
+
+    <!-- Content descriptions -->
+    <string name="cd_back">Назад</string>
+    <string name="cd_forward">Вперёд</string>
+    <string name="cd_reload">Обновить</string>
+    <string name="cd_stop">Остановить</string>
+    <string name="cd_home">Начальная страница</string>
+    <string name="cd_tabs">Вкладки</string>
+    <string name="cd_bridge_status">Статус моста и таймер проверки</string>
+    <string name="cd_security">Уровень защиты</string>
+    <string name="cd_close_tab">Закрыть вкладку</string>
+    <string name="cd_delete_bridge">Удалить мост</string>
+    <string name="cd_pin_bridge">Выбрать мост</string>
+    <string name="cd_logo">Логотип OnionPulse</string>
+</resources>
