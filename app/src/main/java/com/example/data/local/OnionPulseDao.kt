@@ -38,6 +38,9 @@ interface BridgeDao {
 
     @Query("DELETE FROM bridges WHERE id = :id")
     suspend fun deleteBridgeById(id: Long)
+
+    @Query("UPDATE bridges SET status = 'UNKNOWN' WHERE status = 'CHECKING'")
+    suspend fun resetStaleCheckingStatuses()
 }
 
 @Dao

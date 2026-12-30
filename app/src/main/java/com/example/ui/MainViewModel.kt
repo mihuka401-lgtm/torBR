@@ -102,6 +102,7 @@ class MainViewModel(
 
     fun bypassGuardOnce() {
         _allowBypassOnce.value = true
+        torManager.clearProxyForBypass()
     }
 
     fun checkBridgeNow() = torManager.triggerImmediateCheck()

@@ -3,7 +3,9 @@ package com.example.ui.screens
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.view.ViewGroup
+import android.net.http.SslError
 import android.webkit.CookieManager
+import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -75,11 +77,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -164,7 +167,7 @@ fun BrowserScreen(
         activeTab.url.isNotBlank() && bookmarks.any { it.url == activeTab.url }
     }
 
-    val isTorReady = connectionState is TorConnectionState.Connected
+    val isTorReady = connectionState is TorConnectionState.Connected && watchdogState.isProxyApplied
     val shouldShowGuard = activeTab.url.isNotBlank() && settings.blockWithoutTor && !isTorReady && !allowBypassOnce
 
     // Navigate back inside WebView before closing screen
@@ -177,6 +180,9 @@ fun BrowserScreen(
         }
     }
 
+    val currentTabId by rememberUpdatedState(activeTab.id)
+    val currentSecuritySettings by rememberUpdatedState(settings)
+
     // Apply security & UA settings whenever they change
     LaunchedEffect(webViewRef, settings.securityLevel, settings.desktopMode) {
         webViewRef?.let { wv ->
@@ -184,11 +190,13 @@ fun BrowserScreen(
         }
     }
 
-    // Clear WebView when switching to home or load new target URL
-    LaunchedEffect(activeTab.id, activeTab.url, shouldShowGuard) {
+    // Load new target URL cleanly without double-loading on initial WebView creation
+    LaunchedEffect(activeTab.id, activeTab.url, shouldShowGuard, webViewRef) {
         val wv = webViewRef ?: return@LaunchedEffect
-        if (activeTab.url.isNotBlank() && !shouldShowGuard && wv.url != activeTab.url) {
-            wv.loadUrl(activeTab.url)
+        val target = activeTab.url
+        if (target.isNotBlank() && !shouldShowGuard && wv.tag != target) {
+            wv.tag = target
+            wv.loadUrl(target)
         }
     }
 
@@ -414,71 +422,98 @@ fun BrowserScreen(
                 }
 
                 else -> {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            WebView(ctx).apply {
-                                layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                                configureWebViewSettings(this, settings)
-                                webViewClient = object : WebViewClient() {
-                                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                        if (!url.isNullOrBlank()) {
-                                            onWebPageStarted(activeTab.id, url)
+                    key(activeTab.id) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                WebView(ctx).apply {
+                                    layoutParams = ViewGroup.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.MATCH_PARENT
+                                    )
+                                    configureWebViewSettings(this, currentSecuritySettings)
+                                    webViewClient = object : WebViewClient() {
+                                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                            if (!url.isNullOrBlank()) {
+                                                onWebPageStarted(currentTabId, url)
+                                            }
+                                        }
+
+                                        override fun onPageFinished(view: WebView?, url: String?) {
+                                            if (!url.isNullOrBlank() && view != null) {
+                                                onWebPageFinished(
+                                                    currentTabId,
+                                                    url,
+                                                    view.title,
+                                                    view.canGoBack(),
+                                                    view.canGoForward()
+                                                )
+                                            }
+                                        }
+
+                                        override fun onReceivedError(
+                                            view: WebView?,
+                                            request: WebResourceRequest?,
+                                            error: WebResourceError?
+                                        ) {
+                                            if (request?.isForMainFrame == true) {
+                                                val rawDesc = error?.description?.toString().orEmpty()
+                                                onWebError(
+                                                    currentTabId,
+                                                    request.url?.toString().orEmpty(),
+                                                    translateWebError(error?.errorCode ?: -1, rawDesc)
+                                                )
+                                            }
+                                        }
+
+                                        override fun onReceivedSslError(
+                                            view: WebView?,
+                                            handler: SslErrorHandler?,
+                                            error: SslError?
+                                        ) {
+                                            // Never proceed past untrusted certificates!
+                                            handler?.cancel()
+                                            val sslReason = when (error?.primaryError) {
+                                                SslError.SSL_DATE_INVALID, SslError.SSL_EXPIRED, SslError.SSL_NOTYETVALID ->
+                                                    "Ошибка даты сертификата (проверьте дату и время на телефоне)"
+                                                SslError.SSL_IDMISMATCH ->
+                                                    "Сертификат не совпадает с адресом сайта (возможна подмена выходного узла)"
+                                                SslError.SSL_UNTRUSTED ->
+                                                    "Недоверенный сертификат (возможна фильтрация сети или плохой выходной узел)"
+                                                else ->
+                                                    "Ошибка защищённого соединения SSL/TLS — попробуйте сменить мост"
+                                            }
+                                            onWebError(currentTabId, error?.url.orEmpty(), sslReason)
+                                        }
+
+                                        override fun shouldOverrideUrlLoading(
+                                            view: WebView?,
+                                            request: WebResourceRequest?
+                                        ): Boolean {
+                                            val scheme = request?.url?.scheme?.lowercase() ?: return true
+                                            return scheme != "http" && scheme != "https"
                                         }
                                     }
-
-                                    override fun onPageFinished(view: WebView?, url: String?) {
-                                        if (!url.isNullOrBlank() && view != null) {
-                                            onWebPageFinished(
-                                                activeTab.id,
-                                                url,
-                                                view.title,
-                                                view.canGoBack(),
-                                                view.canGoForward()
-                                            )
+                                    webChromeClient = object : WebChromeClient() {
+                                        override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                            onWebProgress(currentTabId, newProgress)
                                         }
                                     }
-
-                                    override fun onReceivedError(
-                                        view: WebView?,
-                                        request: WebResourceRequest?,
-                                        error: WebResourceError?
-                                    ) {
-                                        if (request?.isForMainFrame == true) {
-                                            onWebError(
-                                                activeTab.id,
-                                                request.url?.toString().orEmpty(),
-                                                error?.description?.toString() ?: "Ошибка сети"
-                                            )
-                                        }
-                                    }
-
-                                    override fun shouldOverrideUrlLoading(
-                                        view: WebView?,
-                                        request: WebResourceRequest?
-                                    ): Boolean {
-                                        val scheme = request?.url?.scheme?.lowercase() ?: return true
-                                        return scheme != "http" && scheme != "https"
-                                    }
+                                    webViewRef = this
                                 }
-                                webChromeClient = object : WebChromeClient() {
-                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                        onWebProgress(activeTab.id, newProgress)
-                                    }
-                                }
-                                webViewRef = this
-                                if (activeTab.url.isNotBlank()) {
-                                    loadUrl(activeTab.url)
+                            },
+                            update = { wv ->
+                                webViewRef = wv
+                            },
+                            onRelease = { wv ->
+                                wv.stopLoading()
+                                wv.destroy()
+                                if (webViewRef == wv) {
+                                    webViewRef = null
                                 }
                             }
-                        },
-                        update = { wv ->
-                            webViewRef = wv
-                        }
-                    )
+                        )
+                    }
                 }
             }
 
@@ -505,14 +540,20 @@ fun BrowserScreen(
                     ) {
                         Icon(Icons.Rounded.WarningAmber, null, tint = CoralAlert, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Ошибка загрузки: ${activeTab.errorText}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = onSwitchBridge) {
-                            Text("Сменить мост", color = OnionViolet)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Ошибка загрузки: ${activeTab.errorText}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { webViewRef?.reload() }) {
+                                    Text("Повторить", color = MaterialTheme.colorScheme.onErrorContainer)
+                                }
+                                TextButton(onClick = onSwitchBridge) {
+                                    Text("Сменить мост", color = OnionViolet)
+                                }
+                            }
                         }
                     }
                 }
@@ -726,14 +767,6 @@ fun BrowserScreen(
             }
         }
     }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            if (settings.clearOnExit) {
-                clearWebData()
-            }
-        }
-    }
 }
 
 @Composable
@@ -931,6 +964,29 @@ private fun BrowserStartPage(
                                 Text("Пинг")
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        if (!watchdogState.isProxySupported) {
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.WarningAmber, null, tint = CoralAlert, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "Ваш Android System WebView не поддерживает проксирование (PROXY_OVERRIDE). Обновите Android System WebView из Google Play.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
                     }
                 }
             }
@@ -1197,14 +1253,30 @@ private fun configureWebViewSettings(webView: WebView, settings: AppSettings) {
         displayZoomControls = false
         useWideViewPort = settings.desktopMode
         loadWithOverviewMode = true
-        userAgentString = if (settings.desktopMode) {
-            "Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0"
-        } else {
-            "Mozilla/5.0 (Android 14; Mobile; rv:128.0) Gecko/128.0 Firefox/128.0"
+        if (settings.desktopMode) {
+            userAgentString = "Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0"
         }
     }
     CookieManager.getInstance().setAcceptThirdPartyCookies(
         webView,
         settings.securityLevel == SecurityLevel.STANDARD
     )
+}
+
+private fun translateWebError(code: Int, rawDescription: String): String {
+    val lower = rawDescription.lowercase()
+    return when {
+        "proxy" in lower || code == WebViewClient.ERROR_PROXY_AUTHENTICATION ->
+            "Прокси Tor ещё не готов или недоступен ($rawDescription)"
+        "ssl" in lower || "cert" in lower || code == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE ->
+            "Ошибка SSL/TLS — попробуйте сменить мост или проверить время на телефоне"
+        "name_not_resolved" in lower || code == WebViewClient.ERROR_HOST_LOOKUP ->
+            "Не удалось определить адрес через Tor ($rawDescription)"
+        "timed_out" in lower || code == WebViewClient.ERROR_TIMEOUT ->
+            "Тайм-аут соединения через мост — переключите мост"
+        "connection_refused" in lower || "connection_reset" in lower || "connection_closed" in lower || code == WebViewClient.ERROR_CONNECT ->
+            "Соединение сброшено мостом или провайдером ($rawDescription)"
+        rawDescription.isNotBlank() -> rawDescription
+        else -> "Ошибка сети ($code)"
+    }
 }

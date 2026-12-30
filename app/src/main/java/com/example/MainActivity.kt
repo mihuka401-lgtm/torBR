@@ -1,6 +1,8 @@
 package com.example
 
 import android.os.Bundle
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -66,6 +68,9 @@ private val NAV_ITEMS = listOf(
 )
 
 class MainActivity : ComponentActivity() {
+    @Volatile
+    private var shouldClearOnExit = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -77,9 +82,24 @@ class MainActivity : ComponentActivity() {
         setContent {
             OnionPulseTheme(darkTheme = true) {
                 val vm: MainViewModel = viewModel(factory = factory)
+                val settings by vm.settings.collectAsStateWithLifecycle()
+                LaunchedEffect(settings.clearOnExit) {
+                    shouldClearOnExit = settings.clearOnExit
+                }
                 OnionPulseRoot(viewModel = vm)
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (isFinishing && !isChangingConfigurations && shouldClearOnExit) {
+            runCatching {
+                CookieManager.getInstance().removeAllCookies(null)
+                CookieManager.getInstance().flush()
+                WebStorage.getInstance().deleteAllData()
+            }
+        }
+        super.onDestroy()
     }
 }
 

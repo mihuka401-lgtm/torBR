@@ -34,6 +34,8 @@ class OnionRepository(
 
     suspend fun deleteBridge(id: Long) = bridgeDao.deleteBridgeById(id)
 
+    suspend fun resetStaleCheckingStatuses() = bridgeDao.resetStaleCheckingStatuses()
+
     suspend fun addLog(
         type: LogEventType,
         bridgeName: String,

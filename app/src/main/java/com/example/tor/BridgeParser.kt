@@ -20,7 +20,11 @@ object BridgeParser {
         customName: String = "",
         countryCode: String = "XX"
     ): Result<BridgeEntity> {
-        val cleaned = rawInput.trim()
+        val firstLine = rawInput.lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+            .orEmpty()
+        val cleaned = firstLine
             .removePrefix("Bridge ")
             .removePrefix("bridge ")
             .trim()
